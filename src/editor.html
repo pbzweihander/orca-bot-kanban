@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>봇 칸반</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --background: var(--orca-background, light-dark(#f5f6f9, #101218));
+      --foreground: var(--orca-foreground, light-dark(#1c2330, #eef0f5));
+      --card: var(--orca-card, light-dark(#fff, #191d26));
+      --card-text: var(--orca-card-foreground, var(--foreground));
+      --primary: var(--orca-primary, light-dark(#2557b9, #a8c3ff));
+      --primary-text: var(--orca-primary-foreground, light-dark(#fff, #102045));
+      --secondary: var(--orca-secondary, light-dark(#e9edf5, #292f40));
+      --secondary-text: var(--orca-secondary-foreground, var(--foreground));
+      --muted: var(--orca-muted, light-dark(#edf0f5, #202430));
+      --muted-text: var(--orca-muted-foreground, light-dark(#515d70, #b2bbcc));
+      --accent: var(--orca-accent, var(--secondary));
+      --accent-text: var(--orca-accent-foreground, var(--foreground));
+      --border: var(--orca-border, light-dark(#d5dbe6, #343c4c));
+      --radius: var(--orca-radius, 8px);
+      --mono: var(--orca-font-mono, ui-monospace, monospace);
+      --warn: light-dark(#8a5100, #f4c477);
+      --bad: light-dark(#a92b39, #ff9ba6);
+      --status-progress: light-dark(#1e40af, #93b4ff);
+      --status-waiting: light-dark(#6b21a8, #d8b4fe);
+      --status-planned: light-dark(#155e75, #67e8f9);
+      --status-done: light-dark(#065f46, #6ee7b7);
+      font: 14px/1.5 var(--orca-font-sans, system-ui, sans-serif);
+      background: var(--background);
+      color: var(--foreground);
+    }
+    html.light { color-scheme: light; }
+    html.dark { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { display: grid; gap: 18px; padding: clamp(14px, 2.2vw, 32px); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(20px, 2vw, 28px); line-height: 1.25; }
+    h2 { font-size: 14px; }
+    h3 { font-size: 13px; }
+    .header, .controls, .row, .summary { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .header { justify-content: space-between; gap: 14px; }
+    .heading { display: grid; gap: 8px; }
+    .controls { min-width: 0; }
+    button, input, select {
+      font: inherit;
+      min-height: 36px;
+      background: var(--card);
+      color: var(--card-text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 5px 10px;
+    }
+    input[type="search"] { width: min(250px, 100%); }
+    input::placeholder { color: var(--muted-text); }
+    select { max-width: 180px; }
+    button { background: var(--primary); color: var(--primary-text); cursor: pointer; }
+    button:disabled { opacity: 0.65; cursor: wait; }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .muted { color: var(--muted-text); font-size: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      color: var(--secondary-text);
+      background: var(--secondary);
+      font-size: 11px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .tone-warn { --tone: var(--warn); }
+    .tone-bad { --tone: var(--bad); }
+    .badge.tone-warn {
+      color: var(--tone);
+      background: color-mix(in srgb, var(--tone) 13%, var(--card));
+    }
+    .bot-badge.bot-color-0 { --badge-color: light-dark(#991b1b, #fca5a5); }
+    .bot-badge.bot-color-1 { --badge-color: light-dark(#1e40af, #93b4ff); }
+    .bot-badge.bot-color-2 { --badge-color: light-dark(#166534, #86efac); }
+    .bot-badge.bot-color-3 { --badge-color: light-dark(#6b21a8, #d8b4fe); }
+    .bot-badge.bot-color-4 { --badge-color: light-dark(#735300, #f6e05e); }
+    .bot-badge.bot-color-5 { --badge-color: light-dark(#155e75, #67e8f9); }
+    .bot-badge.bot-color-6 { --badge-color: light-dark(#9d174d, #f9a8d4); }
+    .bot-badge.bot-color-7 { --badge-color: light-dark(#9a3412, #fdba74); }
+    .bot-badge.bot-color-8 { --badge-color: light-dark(#3730a3, #b7beff); }
+    .bot-badge.bot-color-9 { --badge-color: light-dark(#115e59, #5eead4); }
+    .status-badge.status-needs-you, .lane-needs-you { --badge-color: var(--warn); }
+    .status-badge.status-in-progress, .lane-in-progress { --badge-color: var(--status-progress); }
+    .status-badge.status-waiting, .lane-waiting { --badge-color: var(--status-waiting); }
+    .status-badge.status-planned { --badge-color: var(--status-planned); }
+    .status-badge.status-done, .lane-done { --badge-color: var(--status-done); }
+    .status-badge.status-canceled { --badge-color: var(--bad); }
+    .bot-badge, .status-badge, .lane-count {
+      color: var(--badge-color);
+      background: color-mix(in srgb, var(--badge-color) 13%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--badge-color) 35%, var(--card));
+    }
+    .bot-badge::before, .lane-header h2::before {
+      content: '';
+      display: inline-block;
+      width: 0.55em;
+      height: 0.55em;
+      margin-inline-end: 0.45em;
+      border-radius: 50%;
+      background: var(--badge-color);
+      vertical-align: 0.08em;
+    }
+    .board { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(240px, 1fr)); }
+    .lane, .item, .notice { border: 1px solid var(--border); border-radius: var(--radius); }
+    .lane { background: var(--muted); padding: 10px; min-width: 0; }
+    .lane-header { padding: 2px 2px 10px; border-bottom: 1px solid var(--border); }
+    .items { display: grid; gap: 8px; padding-top: 10px; }
+    .items > .muted { padding: 4px; }
+    .item {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      background: var(--card);
+      color: var(--card-text);
+      overflow-wrap: anywhere;
+    }
+    .item h3 {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      overflow: hidden;
+    }
+    .item.needs-you { border-inline-start: 3px solid var(--warn); }
+    .number { font-family: var(--mono); }
+    .detail { font-size: 12px; background: var(--accent); color: var(--accent-text); padding: 7px 8px; border-radius: var(--radius); white-space: pre-wrap; }
+    .question { background: color-mix(in srgb, var(--warn) 12%, var(--card)); border-inline-start: 2px solid var(--warn); }
+    .notice { padding: 8px 10px; color: var(--tone, var(--muted-text)); overflow-wrap: anywhere; }
+    .notices { display: grid; gap: 6px; }
+    .notices:not(:has(:not([hidden]))) { display: none; }
+    @media (max-width: 1080px) { .board { grid-template-columns: repeat(2, minmax(240px, 1fr)); } }
+    @media (max-width: 620px) {
+      .board { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="header">
+      <div class="heading">
+        <h1>봇 칸반</h1>
+        <div id="summary" class="summary"></div>
+      </div>
+      <div class="controls">
+        <select id="bot" aria-label="봇 필터"><option value="">전체 봇</option></select>
+        <input id="search" type="search" aria-label="일감 검색" placeholder="일감 제목·번호·봇 검색...">
+        <button id="refresh" type="button">새로고침</button>
+      </div>
+    </header>
+    <div id="notices" class="notices" aria-live="polite">
+      <p id="request-status" class="notice" role="status">불러오는 중…</p>
+      <p id="board-status" class="notice tone-warn" hidden></p>
+    </div>
+    <section id="board" class="board" aria-label="봇 칸반"></section>
+  </main>
+  <script>
+    const labels = {
+      'needs-you': '결재/확인 필요',
+      'in-progress': '진행 중',
+      waiting: '대기',
+      planned: '예정',
+      done: '완료',
+      canceled: '취소됨'
+    }
+    const lanes = [
+      { kind: 'needs-you', title: 'Needs You (결재/확인 필요)', summary: '결재', statuses: ['needs-you'], keys: ['needsYou'] },
+      { kind: 'in-progress', title: 'In Progress (진행 중)', summary: '진행', statuses: ['in-progress'], keys: ['inProgress'] },
+      { kind: 'waiting', title: 'Waiting / Planned (대기 / 예정)', summary: '대기', statuses: ['waiting', 'planned'], keys: ['waiting', 'planned'] },
+      { kind: 'done', title: 'Done / Closed (완료 / 종료)', summary: '완료', statuses: ['done', 'canceled'], keys: ['done', 'canceled'] }
+    ]
+    const summary = document.getElementById('summary')
+    const botSelect = document.getElementById('bot')
+    const search = document.getElementById('search')
+    const refreshButton = document.getElementById('refresh')
+    const requestStatus = document.getElementById('request-status')
+    const boardStatus = document.getElementById('board-status')
+    const board = document.getElementById('board')
+    const relative = new Intl.RelativeTimeFormat('ko', { numeric: 'auto' })
+    const dateTime = new Intl.DateTimeFormat('ko', { dateStyle: 'short', timeStyle: 'short' })
+    const api = window.orca
+    let snapshot = null
+    let liveRevision = 0
+    let botSignature = '[]'
+    let botPalette = new Map()
+
+    // Keep the hash and probing order in sync with the sidebar panel.
+    function assignBotPaletteIndex(names) {
+      const indices = new Map()
+      const used = new Set()
+      const slots = 10
+      for (const id of [...names.keys()].sort()) {
+        const name = names.get(id) ?? ''
+        let hash = 2166136261
+        for (let i = 0; i < name.length; i++) {
+          hash = Math.imul(hash ^ name.charCodeAt(i), 16777619)
+        }
+        let index = (hash >>> 0) % slots
+        while (used.size < slots && used.has(index)) {
+          index = (index + 1) % slots
+        }
+        indices.set(id, index)
+        used.add(index)
+      }
+      return indices
+    }
+
+    function node(tag, className, text) {
+      const el = document.createElement(tag)
+      if (className) el.className = className
+      if (text != null) el.textContent = text
+      return el
+    }
+
+    function relativeTime(at, now) {
+      const minutes = (at - now) / 60000
+      const round = minutes < 0 ? Math.floor : Math.ceil
+      if (Math.abs(minutes) < 60) return relative.format(round(minutes), 'minute')
+      if (Math.abs(minutes) < 1440) return relative.format(round(minutes / 60), 'hour')
+      return relative.format(round(minutes / 1440), 'day')
+    }
+
+    function updateTime(el, now) {
+      el.textContent = relativeTime(Number(el.dataset.at), now)
+    }
+
+    function timeNode(at, isFetchedAt = false) {
+      if (!Number.isFinite(at) || at <= 0) return null
+      const date = new Date(at)
+      if (!Number.isFinite(date.getTime())) return null
+      const el = node('time', 'muted')
+      el.dateTime = date.toISOString()
+      const formatted = dateTime.format(date)
+      if (isFetchedAt) {
+        el.textContent = '갱신 ' + formatted
+      } else {
+        el.title = formatted
+        el.dataset.at = at
+        updateTime(el, Date.now())
+      }
+      return el
+    }
+
+    function renderItem(item) {
+      const card = node('article', 'item' + (item.status === 'needs-you' ? ' needs-you' : ''))
+      const meta = node('div', 'row')
+      meta.append(
+        node('span', 'muted number', '#' + item.number),
+        node('span', 'badge bot-badge bot-color-' + (botPalette.get(item.botId) ?? 0), item.botName),
+        node('span', 'badge status-badge status-' + item.status, labels[item.status])
+      )
+      const updatedAt = timeNode(item.updatedAt)
+      if (updatedAt) meta.append(updatedAt)
+      const title = node('h3', '', item.title)
+      title.title = item.title
+      card.append(meta, title)
+      if (item.status === 'needs-you' && item.questionText) {
+        card.append(node('p', 'detail question', '확인 질문\n' + item.questionText))
+      }
+      if (item.status === 'waiting' && item.waitText) {
+        card.append(node('p', 'detail', '대기 사유\n' + item.waitText))
+      }
+      if (item.doneMeans) card.append(node('p', 'detail', '완료 조건\n' + item.doneMeans))
+      return card
+    }
+
+    function renderBoard() {
+      if (!snapshot) return
+      const selected = botSelect.value
+      const bot = snapshot.bots.find((entry) => entry.id === selected)
+      const scopedItems = selected ? snapshot.items.filter((item) => item.botId === selected) : snapshot.items
+      const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const summaryNodes = []
+      let remaining = 0
+
+      const columns = lanes.map((lane) => {
+        const loaded = scopedItems.filter((item) => lane.statuses.includes(item.status))
+        const shown = loaded.filter((item) => {
+          const haystack = (item.title + ' #' + item.number + ' ' + item.botName).toLowerCase()
+          return terms.every((term) => haystack.includes(term))
+        })
+        const reported = lane.keys.reduce((sum, key) => {
+          return sum + (selected ? bot?.[key + 'Count'] ?? 0 : snapshot.counts[key] ?? 0)
+        }, 0)
+        const total = Math.max(reported, loaded.length)
+        const more = total - loaded.length
+        remaining += more
+        const laneClass = 'lane-' + lane.kind
+        summaryNodes.push(node('span', 'badge lane-count ' + laneClass, lane.summary + ' ' + total))
+
+        const column = node('section', 'lane ' + laneClass)
+        const header = node('header', 'lane-header row')
+        header.append(node('h2', '', lane.title), node('span', 'badge lane-count', shown.length))
+        if (more > 0) header.append(node('span', 'badge lane-count', '+' + more + ' more'))
+        const items = node('div', 'items')
+        if (shown.length) items.append(...shown.map(renderItem))
+        else items.append(node('p', 'muted', terms.length ? '검색 결과 없음' : '일감 없음'))
+        column.append(header, items)
+        return column
+      })
+
+      const stamp = timeNode(snapshot.fetchedAt, true)
+      if (stamp) summaryNodes.push(stamp)
+      if (snapshot.isMock) summaryNodes.push(node('span', 'badge tone-warn', '모의 데이터 (Mock)'))
+      if (remaining > 0) summaryNodes.push(node('span', 'badge', '+' + remaining + ' more'))
+      else if (bot?.truncated || (!selected && snapshot.hasMore)) {
+        summaryNodes.push(node('span', 'badge', '추가 일감 있음'))
+      }
+      summary.replaceChildren(...summaryNodes)
+      board.replaceChildren(...columns)
+    }
+
+    function setSnapshot(next) {
+      snapshot = next
+      const names = new Map(next.bots.map((bot) => [bot.id, bot.name]))
+      for (const item of next.items) {
+        if (!names.has(item.botId)) names.set(item.botId, item.botName)
+      }
+      const signature = JSON.stringify([...names])
+      if (signature !== botSignature) {
+        const selected = botSelect.value
+        const options = Array.from(names, ([id, name]) => new Option(name, id))
+        botSelect.replaceChildren(new Option('전체 봇', ''), ...options)
+        if (names.has(selected)) botSelect.value = selected
+        botSignature = signature
+        botPalette = assignBotPaletteIndex(names)
+      }
+      const warnings = [next.error]
+      if (next.truncated) warnings.push('열린 일감이 페이지 조회 상한을 초과했습니다.')
+      boardStatus.textContent = warnings.filter(Boolean).join(' · ')
+      boardStatus.hidden = !boardStatus.textContent
+      renderBoard()
+    }
+
+    function showRequestStatus(message, isError = false) {
+      requestStatus.textContent = message
+      requestStatus.classList.toggle('tone-bad', isError)
+      requestStatus.hidden = !message
+    }
+
+    async function refresh(force) {
+      const revision = liveRevision
+      refreshButton.disabled = true
+      showRequestStatus(force ? '새로고침 중…' : '불러오는 중…')
+      try {
+        const next = await api.plugin.request('board.get', { force })
+        if (revision === liveRevision) setSnapshot(next)
+        showRequestStatus('')
+      } catch (error) {
+        if (revision === liveRevision) {
+          const message = typeof error?.message === 'string' ? error.message : '보드 데이터를 불러오지 못했습니다.'
+          showRequestStatus(message, true)
+        }
+      } finally {
+        refreshButton.disabled = false
+      }
+    }
+
+    botSelect.addEventListener('change', renderBoard)
+    search.addEventListener('input', renderBoard)
+    refreshButton.addEventListener('click', () => void refresh(true))
+    window.orca?.on?.('theme', ({ colorScheme }) => {
+      document.documentElement.style.colorScheme = colorScheme === 'dark' ? 'dark' : 'light'
+    })
+    window.orca?.document?.get?.().catch(() => {})
+
+    if (api?.plugin) {
+      api.plugin.on('board.updated', (next) => {
+        liveRevision += 1
+        setSnapshot(next)
+        showRequestStatus('')
+      })
+      void refresh(false)
+      setInterval(() => {
+        const now = Date.now()
+        for (const el of document.querySelectorAll('time[data-at]')) updateTime(el, now)
+      }, 15000)
+    } else {
+      refreshButton.disabled = true
+      showRequestStatus('Orca에서 보드 탭을 열어 주세요.')
+    }
+  </script>
+</body>
+</html>

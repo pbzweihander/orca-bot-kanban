@@ -1,0 +1,74 @@
+{
+  "manifestVersion": 2,
+  "id": "bot-kanban",
+  "name": "Bot Kanban",
+  "version": "0.1.0",
+  "description": "An Orca kanban board for bot items in the sidebar and a wide editor tab.",
+  "icon": "assets/kanban-icon.png",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "bot-kanban",
+        "title": "봇 칸반",
+        "icon": {
+          "path": "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 7v7 M12 7v4 M16 7v9",
+          "viewBox": "0 0 24 24",
+          "mode": "stroke"
+        },
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "bot-kanban-editor",
+        "title": "봇 칸반",
+        "icon": "assets/kanban-icon.png",
+        "extensions": [".bot-kanban"],
+        "filenames": ["board.bot-kanban"],
+        "entry": "src/editor.html",
+        "priority": "default",
+        "frame": "any"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "bot-kanban-status",
+        "text": "Bots",
+        "icon": "blocks",
+        "tone": "neutral",
+        "tooltip": "봇 일감 칸반 보드 열기",
+        "command": "bot-kanban.openBoard"
+      }
+    ],
+    "commands": [
+      {
+        "id": "bot-kanban.refresh",
+        "title": "Bot Kanban: 새로고침 (Refresh Board)"
+      },
+      {
+        "id": "bot-kanban.openBoard",
+        "title": "Bot Kanban: 넓은 탭으로 보드 열기 (Open Wide Board Tab)"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "agent:read"
+    }
+  ]
+}
