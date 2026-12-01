@@ -379,9 +379,42 @@ function countsFromBotSummary(summary: BotSummary): BoardCounts {
   }
 }
 
+/**
+ * A bot as `orca bot list` reports it. `bot list` reads the roster of every computer this Orca is
+ * paired with, so a bot on a paired server carries `server.on`, the selector that reaches that
+ * server. `bot item list --bot` only resolves bots on the runtime the CLI talks to, so item reads
+ * for such a bot must go to its server with `--environment <on>`.
+ */
+export type BotRef = { id: string; name: string; environment: string | null }
+
+/** `bot item list` arguments for a bot, routed to the runtime that owns it. */
+export function botItemListArgs(bot: BotRef, rest: readonly string[]): string[] {
+  const args = ['bot', 'item', 'list', `--bot=${bot.id}`]
+  if (bot.environment !== null) {
+    args.push(`--environment=${bot.environment}`)
+  }
+  return [...args, ...rest]
+}
+
+/** The bots in a `bot list --json` payload, with the server each one runs on. */
+export function parseBotRoster(botList: unknown): BotRef[] {
+  const bots: BotRef[] = []
+  const botRoot = isRecord(botList) && isRecord(botList.result) ? botList.result : botList
+  const list = isRecord(botRoot) && Array.isArray(botRoot.bots) ? botRoot.bots : []
+  for (const entry of list) {
+    if (!isRecord(entry)) continue
+    const name = asNonEmptyStringOrNull(entry.name)
+    const id = asNonEmptyStringOrNull(entry.id) ?? name
+    if (!id || !name) continue
+    const environment = isRecord(entry.server) ? asNonEmptyStringOrNull(entry.server.on) : null
+    bots.push({ id, name, environment })
+  }
+  return bots
+}
+
 async function fetchBotOpenPages(
   cliRunner: CliRunner,
-  bot: { id: string; name: string }
+  bot: BotRef
 ): Promise<{
   items: BotKanbanItem[]
   reportedCounts: BoardCounts | null
@@ -395,14 +428,7 @@ async function fetchBotOpenPages(
   let truncated = false
 
   for (let page = 0; page < MAX_OPEN_PAGES; page++) {
-    const args: string[] = [
-      'bot',
-      'item',
-      'list',
-      `--bot=${bot.id}`,
-      '--limit',
-      OPEN_PAGE_LIMIT
-    ]
+    const args = botItemListArgs(bot, ['--limit', OPEN_PAGE_LIMIT])
     if (cursor !== null) {
       args.push('--cursor', cursor)
     }
@@ -444,7 +470,7 @@ async function fetchBotOpenPages(
 
 async function fetchSingleBotBoardData(
   cliRunner: CliRunner,
-  bot: { id: string; name: string },
+  bot: BotRef,
   previousSnapshot: BoardSnapshot | null
 ): Promise<{
   summary: BotSummary
@@ -462,17 +488,9 @@ async function fetchSingleBotBoardData(
 
   const [openSettled, closedSettled] = await Promise.allSettled([
     fetchBotOpenPages(cliRunner, bot),
-    cliRunner([
-      'bot',
-      'item',
-      'list',
-      `--bot=${bot.id}`,
-      '--status',
-      'done,canceled',
-      '--limit',
-      CLOSED_ITEM_LIMIT,
-      '--json'
-    ])
+    cliRunner(
+      botItemListArgs(bot, ['--status', 'done,canceled', '--limit', CLOSED_ITEM_LIMIT, '--json'])
+    )
   ])
 
   if (openSettled.status === 'rejected') {
@@ -650,17 +668,7 @@ export async function fetchLiveBoardSnapshot(
     }
   }
 
-  const rawBots: { id: string; name: string }[] = []
-  const botRoot = isRecord(botList) && isRecord(botList.result) ? botList.result : botList
-  const list = isRecord(botRoot) && Array.isArray(botRoot.bots) ? botRoot.bots : []
-  for (const entry of list) {
-    if (!isRecord(entry)) continue
-    const name = asNonEmptyStringOrNull(entry.name)
-    const id = asNonEmptyStringOrNull(entry.id) ?? name
-    if (id && name) {
-      rawBots.push({ id, name })
-    }
-  }
+  const rawBots = parseBotRoster(botList)
 
   const perBotResults = await Promise.all(
     rawBots.map((bot) => fetchSingleBotBoardData(cliRunner, bot, cleanPrevious))

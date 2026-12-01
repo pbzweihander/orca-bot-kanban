@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, assert, hostError, mockHost, mountWorker, test, type TestWorker } from 'orca/testing'
 import * as main from './worker'
 import {
+  botItemListArgs,
   computeStatusBarState,
   createExecFileCliRunner,
   createWorkerController,
@@ -12,6 +13,7 @@ import {
   extractQuestionText,
   extractWaitText,
   normalizeItemStatus,
+  parseBotRoster,
   resolveBoardPluginKey,
   type CliRunner,
   type TimerHandle
@@ -223,6 +225,115 @@ test('paginates open items without --all up to 5 pages using --bot=<id> and fetc
   assert.equal(snap.hasMore, true)
   assert.equal(snap.bots.find((b) => b.id === 'bot-paged')?.truncated, true)
   assert.equal(snap.bots.find((b) => b.id === 'bot-planning')?.truncated, false)
+  assert.deepEqual(activeWorker.refusals, [])
+})
+
+test('reads the paired server of each bot from the bot list roster', () => {
+  const roster = parseBotRoster({
+    ok: true,
+    result: {
+      bots: [
+        { id: 'local-bot', name: 'Local Bot' },
+        { id: 'remote-bot', name: 'Remote Bot', server: { name: 'rossmann', on: 'rossmann' } },
+        { id: 'shared-name', name: 'Twin', server: { name: 'twin', on: 'env-1234' } },
+        { id: 'odd-server', name: 'Odd', server: { name: 'x', on: '' } },
+        { name: 'Name Only' },
+        { id: 'no-name' }
+      ]
+    }
+  })
+  assert.deepEqual(roster, [
+    { id: 'local-bot', name: 'Local Bot', environment: null },
+    { id: 'remote-bot', name: 'Remote Bot', environment: 'rossmann' },
+    { id: 'shared-name', name: 'Twin', environment: 'env-1234' },
+    { id: 'odd-server', name: 'Odd', environment: null },
+    { id: 'Name Only', name: 'Name Only', environment: null }
+  ])
+
+  assert.deepEqual(botItemListArgs({ id: 'local-bot', name: 'Local Bot', environment: null }, ['--json']), [
+    'bot',
+    'item',
+    'list',
+    '--bot=local-bot',
+    '--json'
+  ])
+  assert.deepEqual(
+    botItemListArgs({ id: 'remote-bot', name: 'Remote Bot', environment: 'rossmann' }, ['--json']),
+    ['bot', 'item', 'list', '--bot=remote-bot', '--environment=rossmann', '--json']
+  )
+})
+
+test('fetches items of a bot on a paired server from that server, and local bots locally', async () => {
+  const cliCalls: string[][] = []
+  const item = (uid: string, botId: string, name: string) => ({
+    uid,
+    number: 1,
+    owner: { botId, name },
+    title: uid,
+    doneMeans: null,
+    status: 'in_progress',
+    wait: null,
+    question: null,
+    createdAt: NOW - 1_000,
+    updatedAt: NOW - 1_000
+  })
+
+  // Models the CLI on a client paired with a server: `bot list` returns the roster of every
+  // computer, but `bot item list --bot` resolves the bot against the runtime it is routed to.
+  const runtimeBots: Record<string, Record<string, string>> = {
+    local: { 'local-bot': 'Local Bot' },
+    rossmann: { 'remote-bot': 'Remote Bot' }
+  }
+  const cliRunner: CliRunner = async (args) => {
+    cliCalls.push([...args])
+    if (args.join(' ') === 'bot list --json') {
+      return {
+        ok: true,
+        result: {
+          bots: [
+            { id: 'local-bot', name: 'Local Bot' },
+            { id: 'remote-bot', name: 'Remote Bot', server: { name: 'rossmann', on: 'rossmann' } }
+          ]
+        }
+      }
+    }
+    if (args.slice(0, 3).join(' ') === 'bot item list') {
+      const botId = args.find((a) => a.startsWith('--bot='))?.slice('--bot='.length) ?? ''
+      const environment =
+        args.find((a) => a.startsWith('--environment='))?.slice('--environment='.length) ?? 'local'
+      const name = runtimeBots[environment]?.[botId]
+      if (!name) {
+        throw new Error(`[invalid_argument] No bot named ${botId}`)
+      }
+      const closed = args.includes('done,canceled')
+      return {
+        ok: true,
+        result: { items: closed ? [] : [item(`${botId}-1`, botId, name)], nextCursor: null }
+      }
+    }
+    throw new Error(`Unexpected CLI args: ${args.join(' ')}`)
+  }
+
+  const controller = createWorkerController({ cliRunner, now: () => NOW })
+  activeWorker = await mountWorker({
+    default: controller.activate,
+    deactivate: controller.deactivate
+  })
+
+  const snap = await activeWorker.request('board.get')
+  assert.equal(snap.error, null)
+  assert.deepEqual(
+    snap.items.map((i) => i.uid).sort(),
+    ['local-bot-1', 'remote-bot-1']
+  )
+
+  const itemCalls = cliCalls.filter((args) => args.slice(0, 3).join(' ') === 'bot item list')
+  const remoteCalls = itemCalls.filter((args) => args.includes('--bot=remote-bot'))
+  const localCalls = itemCalls.filter((args) => args.includes('--bot=local-bot'))
+  assert.equal(remoteCalls.length, 2)
+  assert.ok(remoteCalls.every((args) => args.includes('--environment=rossmann')))
+  assert.equal(localCalls.length, 2)
+  assert.ok(localCalls.every((args) => !args.some((a) => a.startsWith('--environment'))))
   assert.deepEqual(activeWorker.refusals, [])
 })
 
