@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "bot-kanban",
   "name": "Bot Kanban",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An Orca kanban board for bot items in the sidebar and a wide editor tab.",
   "icon": "assets/kanban-icon.png",
   "engines": {
